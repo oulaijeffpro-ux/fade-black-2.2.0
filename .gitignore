@@ -1,0 +1,14 @@
+# dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# env (ne jamais commit les clés API)
+.env
+.env.local
+.env*.local
+
+# OS
+.DS_Store
