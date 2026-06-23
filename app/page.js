@@ -4,14 +4,34 @@ import { useRef, useState, useEffect } from "react";
 
 /* ─── CONSTANTS ──────────────────────────────────────────────────── */
 
-const LOADING_STEPS = [
-  "Analyse de la structure faciale",
-  "Détection des proportions",
-  "Évaluation des lignes du visage",
-  "Calcul des compatibilités",
-  "Recherche des meilleures coupes",
-  "Préparation des recommandations",
+const QUIZ_QUESTIONS = [
+  { id: "age",         question: "Quel âge as-tu ?",                  options: ["16–20 ans", "21–25 ans", "26–30 ans", "30+ ans"] },
+  { id: "hair_type",   question: "Quel est ton type de cheveux ?",     options: ["Raides", "Ondulés", "Bouclés", "Crépus"] },
+  { id: "goal",        question: "Ton objectif principal ?",           options: ["Meilleure coupe", "Plus de confiance", "Glow up", "Nouveau style"] },
+  { id: "beard",       question: "As-tu une barbe ?",                  options: ["Oui", "Non"] },
+  { id: "length",      question: "Longueur actuelle de tes cheveux ?", options: ["Courte", "Moyenne", "Longue"] },
+  { id: "maintenance", question: "Entretien souhaité ?",               options: ["Minimal", "Modéré", "Je prends le temps"] },
 ];
+
+const LOADING_STEPS = [
+  "Analyse des proportions…",
+  "Détection de la forme du visage…",
+  "Analyse du potentiel coiffure…",
+  "Analyse grooming…",
+  "Préparation du plan personnalisé…",
+];
+
+const SHAPE_DISPLAY = { Allongé: "Rectangle" };
+const displayShape = (s) => SHAPE_DISPLAY[s] || s;
+
+const SHAPE_TIPS = {
+  Ovale:   "La forme ovale est la plus polyvalente — presque toutes les coupes te conviennent.",
+  Rond:    "Un visage rond gagne à allonger la silhouette avec du volume sur le dessus.",
+  Carré:   "La mâchoire anguleuse demande des coupes qui adoucissent sans écraser.",
+  Cœur:    "Le front large demande d'équilibrer le bas du visage avec du volume aux tempes.",
+  Diamant: "Les pommettes dominantes sont mises en valeur par des coupes qui élargissent le front.",
+  Allongé: "Un visage long bénéficie de volume sur les côtés pour créer de l'équilibre.",
+};
 
 const AVOID_CUTS = {
   Ovale: [
@@ -47,31 +67,31 @@ const AVOID_CUTS = {
 };
 
 const LOCKED_FEATURES = [
-  "Simulations personnalisées avant/après",
+  "Simulations avant/après IA personnalisées",
   "Passeport coiffeur complet",
-  "Analyse détaillée approfondie",
-  "Favoris — sauvegarder mes coupes",
+  "Toutes les recommandations",
+  "Comparateur de coupes A vs B",
   "Historique de mes analyses",
-  "Export HD haute définition",
-  "3 coupes supplémentaires",
+  "Favoris — sauvegarder mes coupes",
+  "Export HD",
 ];
 
 const BENEFITS = [
-  "Voir ton avant/après personnalisé",
-  "Découvrir ta coupe idéale avec certitude",
-  "Éviter les erreurs coûteuses chez le coiffeur",
-  "Recevoir un passeport prêt à montrer",
-  "Comprendre pourquoi chaque coupe te convient",
-  "Sauvegarder tes styles favoris",
-  "Retrouver toutes tes analyses",
-  "Jusqu'à 20 générations par mois",
+  "Simulations avant/après sur ta propre photo",
+  "Passeport coiffeur complet à montrer",
+  "Toutes les coupes recommandées",
+  "Comparateur : coupe A vs coupe B",
+  "Historique de toutes tes analyses",
+  "Sauvegarder tes coupes favorites",
+  "Export HD haute définition",
+  "20 simulations IA / mois",
 ];
 
 /* ─── HELPERS ────────────────────────────────────────────────────── */
 
 function isUnlocked() {
   if (typeof window === "undefined") return false;
-  return localStorage.getItem("fade_unlocked") === "1";
+  return localStorage.getItem("ascend_unlocked") === "1";
 }
 
 const COMPAT_BASE = { Ovale: 91, Carré: 88, Diamant: 90, Cœur: 86, Rond: 84, Allongé: 83 };
@@ -93,17 +113,12 @@ function getMaintenance(nom) {
   return { level: "Moyen", time: "5 min/jour" };
 }
 
-function getScoreLabel(s) {
-  if (s >= 90) return "Excellent";
-  if (s >= 85) return "Très bon";
-  if (s >= 80) return "Bon";
-  return "Correct";
-}
-
-function getScoreDesc(s) {
-  if (s >= 90) return "Excellent potentiel de compatibilité avec plusieurs styles modernes.";
-  if (s >= 85) return "Très bon potentiel — plusieurs coupes correspondent parfaitement à ton profil.";
-  return "Des coupes ciblées peuvent vraiment mettre en valeur tes traits naturels.";
+function getSubScores(forme, quizData, baseScore) {
+  const maintBonus = { "Je prends le temps": 5, "Modéré": 0, "Minimal": -3 };
+  const beardBonus = quizData?.beard === "Oui" ? 3 : 0;
+  const hairPotential = Math.min(99, baseScore + 4);
+  const groomingPotential = Math.min(97, Math.max(70, 80 + (maintBonus[quizData?.maintenance] ?? 0) + beardBonus));
+  return { hairPotential, groomingPotential, stylePotential: baseScore };
 }
 
 function getGenCount() {
@@ -132,6 +147,78 @@ function getScoreBreakdown(i, baseScore, cutNom) {
 }
 
 /* ─── COMPONENTS ─────────────────────────────────────────────────── */
+
+function Comparateur({ coupes, baseScore }) {
+  const [cutA, setCutA] = useState(0);
+  const [cutB, setCutB] = useState(Math.min(1, coupes.length - 1));
+  const a = coupes[cutA];
+  const b = coupes[cutB];
+  const aCompat = getCutCompat(cutA, baseScore);
+  const bCompat = getCutCompat(cutB, baseScore);
+  const aMaint  = getMaintenance(a.nom);
+  const bMaint  = getMaintenance(b.nom);
+  const winner  = aCompat >= bCompat ? a.nom : b.nom;
+  return (
+    <div className="comp">
+      <div className="comp-title">Comparateur de coupes</div>
+      <div className="comp-selectors">
+        <select className="comp-select" value={cutA} onChange={e => setCutA(Number(e.target.value))}>
+          {coupes.map((c, i) => <option key={i} value={i}>{c.nom}</option>)}
+        </select>
+        <span className="comp-vs">VS</span>
+        <select className="comp-select" value={cutB} onChange={e => setCutB(Number(e.target.value))}>
+          {coupes.map((c, i) => <option key={i} value={i}>{c.nom}</option>)}
+        </select>
+      </div>
+      <div className="comp-grid">
+        {[
+          { label: "Compatibilité", valA: `${aCompat}%`, valB: `${bCompat}%` },
+          { label: "Entretien",     valA: aMaint.level,  valB: bMaint.level  },
+          { label: "Temps/jour",    valA: aMaint.time,   valB: bMaint.time   },
+        ].map((row, i) => (
+          <div className="comp-row" key={i}>
+            <span className="comp-val-a">{row.valA}</span>
+            <span className="comp-label">{row.label}</span>
+            <span className="comp-val-b">{row.valB}</span>
+          </div>
+        ))}
+      </div>
+      <div className="comp-verdict">
+        <span className="comp-verdict-k">Verdict</span>
+        <span className="comp-verdict-v">{winner} est plus adaptée à ton profil.</span>
+      </div>
+    </div>
+  );
+}
+
+function ShareCard({ forme, subScores, topCutName }) {
+  return (
+    <div className="share-card">
+      <div className="share-brand">ASCEND AI</div>
+      <div className="share-scores">
+        <div className="share-score-item">
+          <div className="share-score-val">{subScores.stylePotential}</div>
+          <div className="share-score-label">Style</div>
+        </div>
+        <div className="share-divider" />
+        <div className="share-score-item">
+          <div className="share-score-val">{subScores.hairPotential}</div>
+          <div className="share-score-label">Hair</div>
+        </div>
+        <div className="share-divider" />
+        <div className="share-score-item">
+          <div className="share-score-val">{subScores.groomingPotential}</div>
+          <div className="share-score-label">Grooming</div>
+        </div>
+      </div>
+      <div className="share-cut">
+        <div className="share-cut-k">Meilleure coupe</div>
+        <div className="share-cut-v">{topCutName}</div>
+      </div>
+      <div className="share-shape">Visage {displayShape(forme)}</div>
+    </div>
+  );
+}
 
 function Passport({ p }) {
   return (
@@ -266,7 +353,9 @@ function BeforeAfter({ beforeImage, cutName, b64, mediaType, genCount, onGenerat
 /* ─── PAGE ───────────────────────────────────────────────────────── */
 
 export default function Page() {
-  const [view, setView]           = useState("idle");
+  const [view, setView]           = useState("idle"); // idle|quiz|upload|loading|result|paywall|premium
+  const [quizStep, setQuizStep]   = useState(0);
+  const [quizData, setQuizData]   = useState({});
   const [preview, setPreview]     = useState(null);
   const [b64, setB64]             = useState(null);
   const [mediaType, setMediaType] = useState(null);
@@ -280,13 +369,12 @@ export default function Page() {
 
   const fileRef = useRef(null);
 
-  /* Init client state */
   useEffect(() => {
     setFavorites(JSON.parse(localStorage.getItem("fav_cuts") || "[]"));
     setGenCount(getGenCount());
+    setUnlocked(isUnlocked());
   }, []);
 
-  /* Loading animation */
   useEffect(() => {
     if (view !== "loading") return;
     setLoadingStep(0);
@@ -295,7 +383,7 @@ export default function Page() {
       step += 1;
       if (step < LOADING_STEPS.length) setLoadingStep(step);
       else clearInterval(t);
-    }, 820);
+    }, 900);
     return () => clearInterval(t);
   }, [view]);
 
@@ -311,14 +399,14 @@ export default function Page() {
   }
 
   async function analyse() {
-    if (!b64) { setErr("Ajoute d'abord une photo de face."); return; }
+    if (!b64) { setErr("Ajoute d'abord ta photo."); return; }
     setView("loading");
     setErr(null);
     try {
       const r = await fetch("/api/analyze", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ image: b64, mediaType })
+        body: JSON.stringify({ image: b64, mediaType }),
       });
       if (!r.ok) throw new Error("ko");
       const data = await r.json();
@@ -327,22 +415,29 @@ export default function Page() {
       setUnlocked(u);
       setView(u ? "premium" : "result");
     } catch {
-      setErr("L'analyse n'a pas pu se faire. Réessaie dans un instant.");
-      setView("idle");
+      setErr("L'analyse n'a pas pu se lancer. Réessaie.");
+      setView("upload");
     }
   }
 
   function reset() {
     setPreview(null); setB64(null); setResult(null);
     setErr(null); setView("idle"); setLoadingStep(0);
+    setQuizStep(0); setQuizData({});
   }
 
-  function handleCta() {
-    if (b64) analyse(); else fileRef.current?.click();
+  function answerQuiz(questionId, answer) {
+    const newData = { ...quizData, [questionId]: answer };
+    setQuizData(newData);
+    if (quizStep < QUIZ_QUESTIONS.length - 1) {
+      setQuizStep(quizStep + 1);
+    } else {
+      setView("upload");
+    }
   }
 
   function handleUnlock() {
-    localStorage.setItem("fade_unlocked", "1");
+    localStorage.setItem("ascend_unlocked", "1");
     setUnlocked(true);
     setView("premium");
   }
@@ -361,94 +456,103 @@ export default function Page() {
     localStorage.setItem("gen_data", JSON.stringify({ count: newCount, month: new Date().getMonth() }));
   }
 
-  /* ── VIEW: IDLE (landing) ─────────────────────────────────────── */
   return (
     <main className="wrap">
       <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
 
       <header className="nav">
-        <div className="nav-brand">FADE<span>BLACK</span></div>
-        <div className="nav-pill">18+</div>
+        <div className="nav-brand">ASCEND<span>AI</span></div>
+        <button className="nav-pill" onClick={reset}>18+</button>
       </header>
 
+      {/* ── IDLE (landing) ── */}
       {view === "idle" && (
         <>
-          {/* 1. HERO */}
           <section className="hero">
             <div className="hero-chip">
               <span className="hero-chip-dot" />
-              Personal Barber AI
+              Style · Coiffure · Grooming
             </div>
             <h1 className="hero-h1">
-              Trouve les coupes<br />qui te vont vraiment.
+              Découvre ton<br />potentiel de style.
             </h1>
             <p className="hero-sub">
-              Analyse ton visage, découvre les styles qui te correspondent
-              et reçois un passeport coiffeur prêt à montrer.
+              Analyse ta coiffure, ton grooming et découvre les améliorations qui te correspondent.
             </p>
           </section>
 
-          {/* 2. SOCIAL PROOF */}
           <div className="proof">
             <div className="proof-stars">★★★★★</div>
             <div className="proof-body">
               <div className="proof-count">Plus de 5 000 analyses réalisées</div>
-              <div className="proof-desc">Analyse personnalisée basée sur la forme du visage.</div>
+              <div className="proof-desc">Quiz personnalisé · Coiffure · Grooming · Passeport coiffeur.</div>
             </div>
           </div>
 
-          {/* 3. AVANT / APRÈS */}
           <section className="ba">
             <div className="ba-row">
               <div className="ba-card ba-before">
-                {/* remplacer par photo réelle — prop beforeImage */}
-                <div className="ba-face">
-                  <div className="ba-head" />
-                  <div className="ba-neck" />
+                <div className="ba-ph-icon">
+                  <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+                    <circle cx="15" cy="12" r="6.5" stroke="currentColor" strokeWidth="1.4" opacity="0.3"/>
+                    <path d="M4 27c0-6.075 4.925-11 11-11s11 4.925 11 11" stroke="currentColor" strokeWidth="1.4" opacity="0.2" strokeLinecap="round"/>
+                  </svg>
                 </div>
                 <span className="ba-label">Avant</span>
               </div>
-              <div className="ba-arrow" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                  <path d="M3 9h12M11 5l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <div className="ba-arrow">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M2 8h12M10 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               </div>
               <div className="ba-card ba-after">
-                {/* remplacer par photo réelle — prop afterImage */}
-                <div className="ba-face">
-                  <div className="ba-head ba-head-after" />
-                  <div className="ba-neck" />
+                <div className="ba-ph-icon ba-ph-icon-after">
+                  <svg width="30" height="30" viewBox="0 0 30 30" fill="none">
+                    <circle cx="15" cy="12" r="6.5" stroke="currentColor" strokeWidth="1.4" opacity="0.55"/>
+                    <path d="M4 27c0-6.075 4.925-11 11-11s11 4.925 11 11" stroke="currentColor" strokeWidth="1.4" opacity="0.45" strokeLinecap="round"/>
+                    <path d="M7 8 Q15 3.5 23 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.65"/>
+                  </svg>
                 </div>
                 <span className="ba-label">Après</span>
               </div>
             </div>
-            <p className="ba-caption">Exemple de résultat personnalisé</p>
+            <p className="ba-caption">Simulation personnalisée — résultat sur ta propre photo</p>
           </section>
 
-          {/* 4. CTA */}
           <div className="cta-zone">
-            {preview && (
-              <div className="cta-preview" onClick={() => fileRef.current?.click()} role="button" tabIndex={0}>
-                <img src={preview} alt="ta photo" />
-                <span className="cta-preview-change">Changer</span>
-              </div>
-            )}
-            <button className="btn-main" onClick={handleCta}>
-              Analyser mon visage
+            <button className="btn-main" onClick={() => setView("quiz")}>
+              Analyser mon potentiel →
             </button>
-            {err && <p className="err-text">{err}</p>}
           </div>
 
-          {/* 5. RÉASSURANCE */}
           <div className="reassurance">
-            <span className="ra-item"><span className="ra-check">✓</span>Analyse en ~15 sec</span>
+            <span className="ra-item"><span className="ra-check">✓</span>Quiz personnalisé</span>
             <span className="ra-sep" />
-            <span className="ra-item"><span className="ra-check">✓</span>Jusqu'à 6 coupes</span>
+            <span className="ra-item"><span className="ra-check">✓</span>Analyse en ~15 sec</span>
             <span className="ra-sep" />
             <span className="ra-item"><span className="ra-check">✓</span>Photo supprimée</span>
           </div>
 
-          {/* 6. PASSEPORT COIFFEUR */}
+          <section className="lsection">
+            <div className="lsection-label">Tes scores</div>
+            <h2 className="lsection-h2">3 scores.<br />Un plan clair.</h2>
+            <div className="score-cards-row">
+              {[
+                { val: 91, label: "Hair Potential" },
+                { val: 82, label: "Grooming Potential" },
+                { val: 84, label: "Style Potential" },
+              ].map((s, i) => (
+                <div className="score-mini-card" key={i}>
+                  <div className="smc-val">{s.val}</div>
+                  <div className="smc-label">{s.label}</div>
+                </div>
+              ))}
+            </div>
+            <p className="lsection-sub" style={{ marginTop: "14px" }}>
+              Ces scores représentent uniquement la compatibilité des recommandations — jamais un jugement sur ton apparence.
+            </p>
+          </section>
+
           <section className="lsection">
             <div className="lsection-label">Passeport coiffeur</div>
             <h2 className="lsection-h2">Montre exactement<br />ce que tu veux.</h2>
@@ -471,92 +575,101 @@ export default function Page() {
             </div>
           </section>
 
-          {/* 7. COMMENT ÇA MARCHE */}
           <section className="lsection">
             <div className="lsection-label">Comment ça marche</div>
-            <h2 className="lsection-h2">4 étapes.<br />Résultat garanti.</h2>
+            <h2 className="lsection-h2">3 étapes.<br />Résultat immédiat.</h2>
             <ol className="steps">
               <li className="step">
                 <span className="step-num">01</span>
                 <div className="step-body">
-                  <div className="step-title">Prends un selfie</div>
-                  <div className="step-desc">Photo de face, bonne lumière. Deux secondes.</div>
+                  <div className="step-title">Réponds au quiz</div>
+                  <div className="step-desc">6 questions rapides pour personnaliser ton analyse.</div>
                 </div>
               </li>
               <li className="step">
                 <span className="step-num">02</span>
                 <div className="step-body">
-                  <div className="step-title">L'IA analyse ton visage</div>
-                  <div className="step-desc">Forme, proportions, type de cheveux. ~15 secondes.</div>
+                  <div className="step-title">Ajoute ta photo</div>
+                  <div className="step-desc">Photo de face, bonne lumière. Deux secondes.</div>
                 </div>
               </li>
               <li className="step">
                 <span className="step-num">03</span>
                 <div className="step-body">
-                  <div className="step-title">Découvre tes coupes</div>
-                  <div className="step-desc">Jusqu'à 6 recommandations avec score de compatibilité.</div>
-                </div>
-              </li>
-              <li className="step">
-                <span className="step-num">04</span>
-                <div className="step-body">
-                  <div className="step-title">Montre ton passeport</div>
-                  <div className="step-desc">Document prêt à présenter. Plus aucun malentendu.</div>
+                  <div className="step-title">Découvre ton plan</div>
+                  <div className="step-desc">3 scores, coupes recommandées, passeport coiffeur.</div>
                 </div>
               </li>
             </ol>
           </section>
 
-          {/* 8. EXEMPLES */}
           <section className="lsection">
-            <div className="lsection-label">Exemples</div>
-            <h2 className="lsection-h2">Des coupes pour<br />chaque visage.</h2>
-            <div className="examples-scroll">
-              {[
-                { face: "Visage ovale", cut: "Crop texturé", pct: 92, whys: ["Équilibre les proportions", "Facile à entretenir"] },
-                { face: "Visage rond",  cut: "Dégradé avec volume", pct: 89, whys: ["Allonge visuellement", "Crée de la structure"] },
-                { face: "Visage carré", cut: "Buzz cut", pct: 84, whys: ["Met en valeur la mâchoire", "Style minimaliste"] },
-              ].map((ex, i) => (
-                <div className="ex-card" key={i}>
-                  <div className="ex-face">{ex.face}</div>
-                  <div className="ex-cut">{ex.cut}</div>
-                  <div className="ex-compat-row">
-                    <div className="ex-bar"><div className="ex-bar-fill" style={{ width: `${ex.pct}%` }} /></div>
-                    <span className="ex-pct">{ex.pct}%</span>
-                  </div>
-                  <div className="ex-whys">
-                    {ex.whys.map((w, j) => <div className="ex-why" key={j}><span>✓</span>{w}</div>)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 9. UPLOAD EXISTANT */}
-          <section className="lsection upload-alt">
-            <div className="drop" onClick={() => fileRef.current?.click()} role="button" tabIndex={0}>
-              {preview
-                ? <img src={preview} alt="ta photo" />
-                : (<>
-                    <div className="drop-icon" aria-hidden="true">
-                      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-                        <path d="M11 14V5M11 5L7.5 8.5M11 5l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M3 16v1a2 2 0 002 2h12a2 2 0 002-2v-1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                      </svg>
-                    </div>
-                    <div className="drop-text">Ajouter ma photo</div>
-                    <div className="drop-hint">photo de face · bonne lumière</div>
-                  </>)
-              }
-            </div>
-            <button className="btn-main" onClick={analyse}>Analyser mon visage</button>
-            {err && <p className="err-text">{err}</p>}
-            <p className="privacy-note"><b>Ta photo n'est jamais conservée</b> — supprimée juste après l'analyse.</p>
+            <button className="btn-main" onClick={() => setView("quiz")}>
+              Commencer l'analyse →
+            </button>
+            <p className="privacy-note" style={{ marginTop: "14px" }}><b>Ta photo n'est jamais conservée</b> — supprimée après l'analyse.</p>
           </section>
         </>
       )}
 
-      {/* ── VIEW: LOADING ──────────────────────────────────────────── */}
+      {/* ── QUIZ ── */}
+      {view === "quiz" && (() => {
+        const q = QUIZ_QUESTIONS[quizStep];
+        const progress = (quizStep / QUIZ_QUESTIONS.length) * 100;
+        return (
+          <section className="quiz-screen">
+            <div className="quiz-progress-wrap">
+              <div className="quiz-progress-bar">
+                <div className="quiz-progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+              <span className="quiz-step-label">{quizStep + 1}/{QUIZ_QUESTIONS.length}</span>
+            </div>
+            <div className="quiz-question">{q.question}</div>
+            <div className="quiz-options">
+              {q.options.map((opt, i) => (
+                <button key={i} className="quiz-option" onClick={() => answerQuiz(q.id, opt)}>
+                  {opt}
+                </button>
+              ))}
+            </div>
+            {quizStep > 0 && (
+              <button className="btn-ghost" style={{ marginTop: "24px" }} onClick={() => setQuizStep(quizStep - 1)}>
+                ← Retour
+              </button>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* ── UPLOAD ── */}
+      {view === "upload" && (
+        <section className="upload-screen">
+          <h2 className="upload-title">Maintenant,<br />ajoute ta photo.</h2>
+          <p className="upload-sub">Photo de face · bonne lumière · fond neutre si possible</p>
+          <div className="drop" onClick={() => fileRef.current?.click()} role="button" tabIndex={0}>
+            {preview
+              ? <img src={preview} alt="ta photo" />
+              : (
+                <>
+                  <div className="drop-icon">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                      <path d="M12 15V5M12 5L8 9M12 5l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      <path d="M3 17v1.5A2.5 2.5 0 005.5 21h13a2.5 2.5 0 002.5-2.5V17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                    </svg>
+                  </div>
+                  <div className="drop-text">Ajouter ma photo</div>
+                  <div className="drop-hint">JPG · PNG · HEIC</div>
+                </>
+              )
+            }
+          </div>
+          <button className="btn-main" onClick={analyse} style={{ marginTop: "14px" }}>Analyser →</button>
+          {err && <p className="err-text">{err}</p>}
+          <p className="privacy-note"><b>Photo supprimée</b> immédiatement après l'analyse.</p>
+        </section>
+      )}
+
+      {/* ── LOADING ── */}
       {view === "loading" && (
         <section className="loading-screen">
           <div className="loading-visual">
@@ -566,95 +679,111 @@ export default function Page() {
               <div className="loading-ring ring-3" />
             </div>
             <div className="loading-face-wrap">
-              <svg className="loading-face-svg" viewBox="0 0 80 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg className="loading-face-svg" viewBox="0 0 80 96" fill="none">
                 <ellipse cx="40" cy="40" rx="28" ry="34" stroke="currentColor" strokeWidth="1.5" opacity="0.25"/>
                 <circle cx="29" cy="35" r="2.5" fill="currentColor" opacity="0.35"/>
                 <circle cx="51" cy="35" r="2.5" fill="currentColor" opacity="0.35"/>
                 <path d="M31 52 Q40 57 49 52" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.25"/>
-                <path d="M28 16 Q40 8 52 16" stroke="currentColor" strokeWidth="1" strokeLinecap="round" opacity="0.15"/>
               </svg>
               <div className="loading-scanline" />
             </div>
           </div>
-
           <div className="loading-steps-list">
             {LOADING_STEPS.map((step, i) => (
-              <div
-                key={i}
-                className={`lst ${i < loadingStep ? "lst-done" : i === loadingStep ? "lst-active" : "lst-pending"}`}
-              >
-                <span className="lst-icon" aria-hidden="true">
-                  {i < loadingStep ? "✓" : i === loadingStep ? "◉" : "○"}
-                </span>
+              <div key={i} className={`lst ${i < loadingStep ? "lst-done" : i === loadingStep ? "lst-active" : "lst-pending"}`}>
+                <span className="lst-icon">{i < loadingStep ? "✓" : i === loadingStep ? "◉" : "○"}</span>
                 <span className="lst-text">{step}</span>
               </div>
             ))}
           </div>
-
           <div className="loading-bar-wrap">
-            <div
-              className="loading-bar"
-              style={{ width: `${Math.round(((loadingStep + 1) / LOADING_STEPS.length) * 100)}%` }}
-            />
+            <div className="loading-bar" style={{ width: `${Math.round(((loadingStep + 1) / LOADING_STEPS.length) * 100)}%` }} />
           </div>
         </section>
       )}
 
-      {/* ── VIEW: RESULT (free) ────────────────────────────────────── */}
+      {/* ── RESULT (free) ── */}
       {view === "result" && result && (() => {
-        const score = getCompatScore(result.forme_visage);
-        const top3  = result.coupes.slice(0, 3);
-        const avoid = AVOID_CUTS[result.forme_visage] || AVOID_CUTS.Ovale;
+        const baseScore = getCompatScore(result.forme_visage);
+        const subScores = getSubScores(result.forme_visage, quizData, baseScore);
+        const topCut    = result.coupes[0];
+        const others    = result.coupes.slice(1, 3);
+        const avoid     = AVOID_CUTS[result.forme_visage] || AVOID_CUTS.Ovale;
         return (
           <>
             <button className="back-btn" onClick={reset}>← Nouvelle analyse</button>
 
-            {/* SCORE */}
             <section className="score-section">
-              <div className="score-chip">Hair Compatibility Score</div>
+              <div className="score-chip">Style Potential</div>
               <div className="score-display">
-                <span className="score-num">{score}</span>
+                <span className="score-num">{subScores.stylePotential}</span>
                 <span className="score-denom"> / 100</span>
               </div>
-              <div className="score-sublabel">{getScoreLabel(score)}</div>
-              <p className="score-desc">{getScoreDesc(score)}</p>
+              <p className="score-desc">Bon potentiel d'amélioration grâce à plusieurs optimisations adaptées à ton profil.</p>
             </section>
 
-            {/* FORME */}
+            <div className="sub-scores">
+              <div className="sub-score-card">
+                <div className="sub-score-val">{subScores.hairPotential}</div>
+                <div className="sub-score-label">Hair Potential</div>
+                <div className="sub-score-bar"><div className="sub-score-fill" style={{ width: `${subScores.hairPotential}%` }} /></div>
+              </div>
+              <div className="sub-score-card">
+                <div className="sub-score-val">{subScores.groomingPotential}</div>
+                <div className="sub-score-label">Grooming Potential</div>
+                <div className="sub-score-bar"><div className="sub-score-fill" style={{ width: `${subScores.groomingPotential}%` }} /></div>
+              </div>
+            </div>
+
             <section className="shape-section">
               <div className="shape-label">Forme de visage détectée</div>
-              <div className="shape-value">{result.forme_visage}</div>
-              <p className="shape-exp">{result.explication_forme}</p>
+              <div className="shape-value">{displayShape(result.forme_visage)}</div>
+              <p className="shape-exp">{SHAPE_TIPS[result.forme_visage] || result.explication_forme}</p>
               <div className="shape-hair">{result.type_cheveux}</div>
             </section>
 
-            {/* TOP 3 COUPES */}
+            <section className="best-cut-section">
+              <div className="best-cut-eyebrow">🏆 Meilleure coupe pour toi</div>
+              <div className="best-cut-name">{topCut.nom}</div>
+              <div className="rcut-bar-row">
+                <div className="rcut-bar"><div className="rcut-fill" style={{ width: `${getCutCompat(0, baseScore)}%` }} /></div>
+                <span className="rcut-pct">{getCutCompat(0, baseScore)}% compatible</span>
+              </div>
+              <p className="best-cut-why">{topCut.pourquoi}</p>
+            </section>
+
+            <section className="why-section">
+              <div className="why-label">Pourquoi cette recommandation</div>
+              {[
+                `Proportions observées · Visage ${displayShape(result.forme_visage)}`,
+                `Structure faciale · Compatible ${getCutCompat(0, baseScore)}%`,
+                `Densité capillaire · ${result.type_cheveux}`,
+                "Équilibre général · Harmonie visage optimisée",
+              ].map((txt, i) => (
+                <div className="why-item" key={i}><span className="why-dot" />{txt}</div>
+              ))}
+            </section>
+
             <section className="cuts-free">
-              <div className="cuts-free-label">Top 3 coupes recommandées</div>
-              {top3.map((c, i) => {
-                const compat = getCutCompat(i, score);
+              <div className="cuts-free-label">Autres options</div>
+              {others.map((c, i) => {
+                const idx    = i + 1;
+                const compat = getCutCompat(idx, baseScore);
                 const badge  = getBadge(compat);
                 const maint  = getMaintenance(c.nom);
                 return (
                   <div className="rcut" key={i}>
                     <div className="rcut-top">
-                      <div className="rcut-rank">#{i + 1}</div>
+                      <div className="rcut-rank">#{idx + 1}</div>
                       <div className="rcut-name">{c.nom}</div>
-                      <div className={`rcut-badge rcut-${badge.color}`}>
-                        <span>●</span> {badge.label}
-                      </div>
+                      <div className={`rcut-badge rcut-${badge.color}`}><span>●</span>{badge.label}</div>
                     </div>
                     <div className="rcut-bar-row">
-                      <div className="rcut-bar">
-                        <div className="rcut-fill" style={{ width: `${compat}%` }} />
-                      </div>
+                      <div className="rcut-bar"><div className="rcut-fill" style={{ width: `${compat}%` }} /></div>
                       <span className="rcut-pct">{compat}%</span>
                     </div>
-                    <div className="rcut-why">
-                      <span className="rcut-check">✓</span>
-                      <span>{c.pourquoi}</span>
-                    </div>
-                    <ScoreBreakdown i={i} baseScore={score} cutNom={c.nom} />
+                    <div className="rcut-why"><span className="rcut-check">✓</span><span>{c.pourquoi}</span></div>
+                    <ScoreBreakdown i={idx} baseScore={baseScore} cutNom={c.nom} />
                     <div className="rcut-meta">
                       <div className="rcut-meta-item">
                         <span className="rcut-meta-k">Entretien</span>
@@ -662,7 +791,7 @@ export default function Page() {
                       </div>
                       <span className="rcut-meta-sep">·</span>
                       <div className="rcut-meta-item">
-                        <span className="rcut-meta-k">Temps quotidien</span>
+                        <span className="rcut-meta-k">Temps/jour</span>
                         <span className="rcut-meta-v">{maint.time}</span>
                       </div>
                     </div>
@@ -671,7 +800,6 @@ export default function Page() {
               })}
             </section>
 
-            {/* À ÉVITER */}
             <section className="avoid-section">
               <div className="avoid-label">À éviter pour ton profil</div>
               {avoid.map((a, i) => (
@@ -685,58 +813,61 @@ export default function Page() {
               ))}
             </section>
 
-            {/* PREMIUM LOCKED */}
+            <section className="free-pass-section">
+              <div className="free-pass-label">Aperçu — Passeport coiffeur</div>
+              <div className="free-pass-card">
+                <div className="free-pass-cut">{topCut.nom}</div>
+                <div className="free-pass-row"><span className="free-pass-k">Dessus</span><span className="free-pass-v">{topCut.passeport.longueur_dessus}</span></div>
+                <div className="free-pass-row"><span className="free-pass-k">Côtés</span><span className="free-pass-v">{topCut.passeport.cotes}</span></div>
+                <div className="free-pass-blur">
+                  <div className="free-pass-row"><span className="free-pass-k">Finition</span><span className="free-pass-v">· · ·</span></div>
+                  <div className="free-pass-row"><span className="free-pass-k">À dire</span><span className="free-pass-v">· · ·</span></div>
+                  <div className="free-pass-lock">🔒 Premium</div>
+                </div>
+              </div>
+            </section>
+
             <section className="locked-section">
-              <div className="locked-title">Contenu Premium</div>
+              <div className="locked-title">Premium</div>
               <div className="locked-list">
                 {LOCKED_FEATURES.map((f, i) => (
                   <div className="locked-item" key={i}>
-                    <span className="locked-lock" aria-hidden="true">🔒</span>
+                    <span className="locked-lock">🔒</span>
                     <span className="locked-text">{f}</span>
                   </div>
                 ))}
               </div>
               <div className="locked-cta-wrap">
                 <button className="btn-main" onClick={() => setView("paywall")}>
-                  Débloquer mon analyse complète
+                  Débloquer l'accès complet
                 </button>
-                <p className="locked-sub">3 jours d'essai gratuit · sans engagement</p>
               </div>
             </section>
           </>
         );
       })()}
 
-      {/* ── VIEW: PAYWALL ──────────────────────────────────────────── */}
+      {/* ── PAYWALL ── */}
       {view === "paywall" && (
         <section className="paywall">
-          <button className="back-btn" onClick={() => setView("result")}>← Retour aux résultats</button>
-
+          <button className="back-btn" onClick={() => setView("result")}>← Retour</button>
           <div className="pw-top">
-            <div className="pw-chip">Personal Barber AI Premium</div>
-            <h2 className="pw-title">Ne ressors plus jamais<br />déçu de chez le coiffeur.</h2>
+            <div className="pw-chip">ASCEND AI Premium</div>
+            <h2 className="pw-title">Débloquer ton<br />potentiel complet.</h2>
           </div>
-
           <div className="pw-benefits">
             {BENEFITS.map((b, i) => (
               <div className="pw-benefit" key={i}>
-                <span className="pw-check" aria-hidden="true">✔</span>
+                <span className="pw-check">✔</span>
                 <span>{b}</span>
               </div>
             ))}
           </div>
-
-          <div className="pw-trial-banner">
-            <span aria-hidden="true">✦</span>
-            3 jours d'essai gratuit — sans carte bancaire
-          </div>
-
           <div className="pw-plans">
             <div
               className={`pw-plan pw-annual ${selectedPlan === "annual" ? "pw-selected" : ""}`}
               onClick={() => setSelectedPlan("annual")}
-              role="button"
-              tabIndex={0}
+              role="button" tabIndex={0}
               onKeyDown={e => e.key === "Enter" && setSelectedPlan("annual")}
             >
               <div className="pw-popular">⭐ Le plus populaire</div>
@@ -748,12 +879,10 @@ export default function Page() {
               <div className="pw-equiv">soit 3,33€/mois</div>
               <div className="pw-radio">{selectedPlan === "annual" ? "●" : "○"}</div>
             </div>
-
             <div
               className={`pw-plan pw-monthly ${selectedPlan === "monthly" ? "pw-selected" : ""}`}
               onClick={() => setSelectedPlan("monthly")}
-              role="button"
-              tabIndex={0}
+              role="button" tabIndex={0}
               onKeyDown={e => e.key === "Enter" && setSelectedPlan("monthly")}
             >
               <div className="pw-plan-row">
@@ -763,52 +892,50 @@ export default function Page() {
               <div className="pw-radio">{selectedPlan === "monthly" ? "●" : "○"}</div>
             </div>
           </div>
-
           <button className="btn-main btn-main-lg" onClick={handleUnlock}>
-            Commencer l'essai gratuit de 3 jours
+            Obtenir ASCEND AI Premium
           </button>
-
           <p className="pw-fine">
-            Puis {selectedPlan === "annual" ? "39,99€/an" : "7,99€/mois"} après l'essai.
-            Sans engagement — résiliable à tout moment.
+            {selectedPlan === "annual" ? "39,99€/an" : "7,99€/mois"} · Sans engagement · Résiliable à tout moment.
           </p>
-
           <div className="pw-trust">
             <span>🔒 Paiement sécurisé</span>
             <span className="pw-trust-sep">·</span>
             <span>⭐ 5 000+ utilisateurs</span>
             <span className="pw-trust-sep">·</span>
-            <span>↩ Satisfait ou remboursé</span>
+            <span>↩ Remboursé si insatisfait</span>
           </div>
         </section>
       )}
 
-      {/* ── VIEW: PREMIUM ──────────────────────────────────────────── */}
+      {/* ── PREMIUM ── */}
       {view === "premium" && result && (() => {
-        const score = getCompatScore(result.forme_visage);
+        const baseScore = getCompatScore(result.forme_visage);
+        const subScores = getSubScores(result.forme_visage, quizData, baseScore);
         return (
           <>
-            {/* Premium header */}
             <div className="prem-nav">
-              <div className="prem-badge">✨ Premium</div>
+              <div className="prem-badge">ASCEND AI Premium</div>
               <div className="prem-counter">
                 <span className="prem-counter-num">{genCount}</span>
-                <span className="prem-counter-max"> / 20</span>
-                <span className="prem-counter-label"> génération{genCount !== 1 ? "s" : ""}</span>
+                <span className="prem-counter-max">/20</span>
+                <span className="prem-counter-label"> restantes</span>
               </div>
             </div>
 
-            {/* Simulation top coupe */}
+            <div className="prem-sub-scores">
+              <div className="prem-sub-score"><div className="pss-val">{subScores.stylePotential}</div><div className="pss-label">Style</div></div>
+              <div className="prem-sub-score"><div className="pss-val">{subScores.hairPotential}</div><div className="pss-label">Hair</div></div>
+              <div className="prem-sub-score"><div className="pss-val">{subScores.groomingPotential}</div><div className="pss-label">Grooming</div></div>
+            </div>
+
             <section className="sim-section">
               <div className="sim-eyebrow">Ta meilleure coupe</div>
               <h2 className="sim-title">{result.coupes[0].nom}</h2>
               <div className="sim-compat-row">
-                <div className="sim-compat-bar">
-                  <div className="sim-compat-fill" style={{ width: `${getCutCompat(0, score)}%` }} />
-                </div>
-                <span className="sim-compat-val">{getCutCompat(0, score)}% compatible</span>
+                <div className="sim-compat-bar"><div className="sim-compat-fill" style={{ width: `${getCutCompat(0, baseScore)}%` }} /></div>
+                <span className="sim-compat-val">{getCutCompat(0, baseScore)}% compatible</span>
               </div>
-
               <BeforeAfter
                 beforeImage={preview}
                 cutName={result.coupes[0].nom}
@@ -817,23 +944,27 @@ export default function Page() {
                 genCount={genCount}
                 onGenerate={handleGenerate}
               />
-
               <div className="sim-detail">
                 <div className="sim-detail-label">Pourquoi cette coupe te convient</div>
                 <div className="sim-detail-why"><span className="sim-check">✓</span>{result.coupes[0].pourquoi}</div>
-                <div className="sim-detail-why"><span className="sim-check">✓</span>Compatible avec ton profil : {result.type_cheveux}</div>
-                <div className="sim-detail-why"><span className="sim-check">✓</span>Optimisé pour un visage {result.forme_visage}</div>
+                <div className="sim-detail-why"><span className="sim-check">✓</span>Compatible avec : {result.type_cheveux}</div>
+                <div className="sim-detail-why"><span className="sim-check">✓</span>Optimisé pour un visage {displayShape(result.forme_visage)}</div>
               </div>
             </section>
 
-            {/* All cuts */}
+            {result.coupes.length >= 2 && (
+              <section style={{ marginTop: "20px" }}>
+                <Comparateur coupes={result.coupes} baseScore={baseScore} />
+              </section>
+            )}
+
             <div className="prem-cuts-head">
               <h3>Toutes tes recommandations</h3>
               <span>{result.coupes.length} coupes</span>
             </div>
 
             {result.coupes.map((c, i) => {
-              const compat = getCutCompat(i, score);
+              const compat = getCutCompat(i, baseScore);
               const isFav  = favorites.includes(c.nom);
               return (
                 <div className="pcut" key={i}>
@@ -853,27 +984,31 @@ export default function Page() {
                       {isFav ? "⭐" : "☆"}
                     </button>
                   </div>
-                  <ScoreBreakdown i={i} baseScore={score} cutNom={c.nom} />
+                  <ScoreBreakdown i={i} baseScore={baseScore} cutNom={c.nom} />
                   <Passport p={c.passeport} />
                 </div>
               );
             })}
 
-            {/* Favorites */}
             {favorites.length > 0 && (
               <section className="favs-section">
                 <div className="favs-label">Mes favoris</div>
                 {favorites.map((f, i) => (
                   <div className="fav-item" key={i}>
-                    <span>⭐</span>
-                    <span>{f}</span>
-                    <button className="fav-remove" onClick={() => toggleFavorite(f)} aria-label="Retirer">✕</button>
+                    <span>⭐</span><span>{f}</span>
+                    <button className="fav-remove" onClick={() => toggleFavorite(f)}>✕</button>
                   </div>
                 ))}
               </section>
             )}
 
-            <button className="btn-ghost" onClick={reset}>Nouvelle analyse</button>
+            <section style={{ marginTop: "28px" }}>
+              <div className="share-label">Partager mes résultats</div>
+              <ShareCard forme={result.forme_visage} subScores={subScores} topCutName={result.coupes[0].nom} />
+              <p className="share-hint">Fais une capture d'écran pour partager sur TikTok ou Instagram</p>
+            </section>
+
+            <button className="btn-ghost" onClick={reset} style={{ marginTop: "28px" }}>Nouvelle analyse</button>
           </>
         );
       })()}

@@ -1,30 +1,25 @@
 import "./globals.css";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Inter_Tight } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
 
-const inter = Inter({
+const interTight = Inter_Tight({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800", "900"],
-  variable: "--font-body"
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono"
+  variable: "--font-body",
 });
 
 export const metadata = {
-  title: "Personal Barber AI — Fade Black",
-  description: "Découvre les coupes qui te vont vraiment. Analyse IA de ton visage + passeport coiffeur personnalisé.",
+  title: "ASCEND AI — Découvre ton potentiel de style",
+  description: "Analyse ta coiffure, ton grooming et découvre les améliorations qui te correspondent.",
   openGraph: {
-    title: "Personal Barber AI — Fade Black",
-    description: "Ne ressors plus jamais déçu de chez le coiffeur."
-  }
+    title: "ASCEND AI — Découvre ton potentiel de style",
+    description: "Style Potential · Hair Potential · Grooming Potential. Ton plan personnalisé en 15 secondes.",
+  },
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr" className={`${inter.variable} ${mono.variable}`}>
+    <html lang="fr" className={`${GeistSans.variable} ${interTight.variable}`}>
       <body>{children}</body>
     </html>
   );
