@@ -12,6 +12,7 @@
   --amber:       #FBBF24;
   --red:         #F87171;
   --white:       #FFFFFF;
+  --glow:        rgba(245, 191, 60, 0.14);
   --r:           14px;
   --r-sm:        10px;
   --r-xs:        7px;
@@ -97,7 +98,7 @@ body {
   display: block;
   width: 100%;
   padding: 17px 20px;
-  background: var(--white);
+  background: linear-gradient(160deg, #FFFFFF 40%, #F7EDD8 100%);
   color: #0D0D0D;
   border: none;
   border-radius: var(--r);
@@ -105,6 +106,7 @@ body {
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  box-shadow: 0 0 24px var(--glow);
   transition: opacity 0.15s, transform 0.1s;
 }
 .btn-main:active { opacity: 0.88; transform: translateY(1px); }
@@ -777,6 +779,7 @@ body {
   font-size: 72px;
   letter-spacing: -0.04em;
   color: var(--text);
+  text-shadow: 0 0 48px rgba(245, 191, 60, 0.18);
 }
 
 .score-denom {

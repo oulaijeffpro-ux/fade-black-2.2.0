@@ -1,9 +1,7 @@
-# FADE — app coiffure homme (MVP v0)
+# GLOWCUT — app coiffure homme
 
-Photo de face → forme du visage → 6 coupes recommandées → **passeport coiffeur** (quoi dire au coiffeur).
-2 coupes offertes, 4 verrouillées derrière le paywall. On juge la coupe, jamais la personne. 18+.
-
-> "FADE" est un nom de travail — renomme-le librement (dans `app/layout.js` et `app/page.js`).
+Photo de face → forme du visage → coupes recommandées → **passeport coiffeur** (quoi dire au coiffeur).
+Résultats partiels offerts, accès complet derrière le paywall. On juge la coupe, jamais la personne. 18+.
 
 ## Déployer en 3 étapes (~15 min)
 1. **GitHub** : crée un repo *neuf et vide*, dépose ce dossier (respecte l'arborescence `app/api/analyze/route.js`).

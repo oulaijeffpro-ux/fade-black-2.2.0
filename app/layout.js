@@ -9,11 +9,11 @@ const interTight = Inter_Tight({
 });
 
 export const metadata = {
-  title: "ASCEND AI — Découvre ton potentiel de style",
-  description: "Analyse ta coiffure, ton grooming et découvre les améliorations qui te correspondent.",
+  title: "GLOWCUT — Trouve ta coupe",
+  description: "Trouve la coupe qui te met en valeur. Analyse coiffure + grooming + passeport coiffeur personnalisé. Pour hommes, 18+.",
   openGraph: {
-    title: "ASCEND AI — Découvre ton potentiel de style",
-    description: "Style Potential · Hair Potential · Grooming Potential. Ton plan personnalisé en 15 secondes.",
+    title: "GLOWCUT — Trouve ta coupe",
+    description: "Coupe idéale · Hair Potential · Grooming. Ton plan personnalisé en 15 secondes. Jamais de note d'attractivité.",
   },
 };
 

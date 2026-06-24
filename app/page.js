@@ -91,7 +91,7 @@ const BENEFITS = [
 
 function isUnlocked() {
   if (typeof window === "undefined") return false;
-  return localStorage.getItem("ascend_unlocked") === "1";
+  return localStorage.getItem("glowcut_unlocked") === "1";
 }
 
 const COMPAT_BASE = { Ovale: 91, Carré: 88, Diamant: 90, Cœur: 86, Rond: 84, Allongé: 83 };
@@ -194,7 +194,7 @@ function Comparateur({ coupes, baseScore }) {
 function ShareCard({ forme, subScores, topCutName }) {
   return (
     <div className="share-card">
-      <div className="share-brand">ASCEND AI</div>
+      <div className="share-brand">GLOWCUT</div>
       <div className="share-scores">
         <div className="share-score-item">
           <div className="share-score-val">{subScores.stylePotential}</div>
@@ -437,7 +437,7 @@ export default function Page() {
   }
 
   function handleUnlock() {
-    localStorage.setItem("ascend_unlocked", "1");
+    localStorage.setItem("glowcut_unlocked", "1");
     setUnlocked(true);
     setView("premium");
   }
@@ -461,7 +461,7 @@ export default function Page() {
       <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
 
       <header className="nav">
-        <div className="nav-brand">ASCEND<span>AI</span></div>
+        <div className="nav-brand">GLOW<span>CUT</span></div>
         <button className="nav-pill" onClick={reset}>18+</button>
       </header>
 
@@ -474,10 +474,10 @@ export default function Page() {
               Style · Coiffure · Grooming
             </div>
             <h1 className="hero-h1">
-              Découvre ton<br />potentiel de style.
+              Découvre la coupe<br />qui te met en valeur.
             </h1>
             <p className="hero-sub">
-              Analyse ta coiffure, ton grooming et découvre les améliorations qui te correspondent.
+              Quiz personnalisé, analyse de ta morphologie, passeport coiffeur. Résultat en 15 secondes.
             </p>
           </section>
 
@@ -852,7 +852,7 @@ export default function Page() {
         <section className="paywall">
           <button className="back-btn" onClick={() => setView("result")}>← Retour</button>
           <div className="pw-top">
-            <div className="pw-chip">ASCEND AI Premium</div>
+            <div className="pw-chip">GLOWCUT Premium</div>
             <h2 className="pw-title">Débloquer ton<br />potentiel complet.</h2>
           </div>
           <div className="pw-benefits">
@@ -893,7 +893,7 @@ export default function Page() {
             </div>
           </div>
           <button className="btn-main btn-main-lg" onClick={handleUnlock}>
-            Obtenir ASCEND AI Premium
+            Obtenir GLOWCUT Premium
           </button>
           <p className="pw-fine">
             {selectedPlan === "annual" ? "39,99€/an" : "7,99€/mois"} · Sans engagement · Résiliable à tout moment.
@@ -915,7 +915,7 @@ export default function Page() {
         return (
           <>
             <div className="prem-nav">
-              <div className="prem-badge">ASCEND AI Premium</div>
+              <div className="prem-badge">GLOWCUT Premium</div>
               <div className="prem-counter">
                 <span className="prem-counter-num">{genCount}</span>
                 <span className="prem-counter-max">/20</span>
